@@ -23,9 +23,11 @@ IPK="$ROOT/dist/${APP_ID}_${VERSION}_all.ipk"
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/local-screensaver-build.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 
-# BSD tar (macOS) has no --owner and sorts differently; the package does not need either
+# BSD tar (macOS) has no --owner and sorts differently; the package does not need either.
+# On GNU tar the archive is pinned to sorted names and epoch mtimes, so the same tree always
+# produces the same bytes and a published package can be rebuilt and checked.
 if tar --version 2>/dev/null | grep -q 'GNU tar'; then
-	TAROPTS="--owner=0 --group=0 --numeric-owner"
+	TAROPTS="--owner=0 --group=0 --numeric-owner --sort=name --mtime=@0"
 else
 	TAROPTS=""
 fi
@@ -77,9 +79,20 @@ chmod 755 "$APP_DIR/assets/apply.sh"
 ( cd "$WORK/data" && tar $TAROPTS -cf - usr | gzip -n -9 > "$WORK/data.tar.gz" )
 
 mkdir -p "$ROOT/dist"
-rm -f "$IPK"
-( cd "$WORK" && ar rc "$IPK" ./debian-binary ./control.tar.gz ./data.tar.gz 2>/dev/null ) ||
-	( cd "$WORK" && ar rc "$IPK" debian-binary control.tar.gz data.tar.gz )
+# ar records member timestamps unless told not to; -D keeps the archive reproducible.
+# Older ar implementations without -D still produce a valid package.
+ar_add() {
+	out=$1
+	shift
+	rm -f "$out"
+	ar rcD "$out" "$@" 2>/dev/null && return 0
+	rm -f "$out"
+	ar rc "$out" "$@" 2>/dev/null && return 0
+	rm -f "$out"
+	return 1
+}
+( cd "$WORK" && ar_add "$IPK" ./debian-binary ./control.tar.gz ./data.tar.gz ) ||
+	( cd "$WORK" && ar_add "$IPK" debian-binary control.tar.gz data.tar.gz )
 
 echo "[+] $IPK ($(wc -c < "$IPK" | tr -d ' ') bytes)"
 

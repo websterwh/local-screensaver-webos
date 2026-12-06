@@ -163,6 +163,9 @@ tests/                  node:test suites
 ```sh
 npm test            # 28 tests: settings model, apply.sh against a simulated TV, the package
 npm run build       # dist/org.websterwh.local-screensaver-webos_1.0.0_all.ipk
+
+The build is reproducible: sorted names and epoch timestamps, so the same tree always
+produces the same bytes and you can checksum a published package against your own build.
 ```
 
 `tests/apply.test.cjs` replaces `mount`, `umount`, `findmnt`, `luna-send` and `sleep` with stubs
