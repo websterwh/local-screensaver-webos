@@ -221,10 +221,14 @@ build_stage() {
 	cp "$ASSETS_DIR/url-config.js" "$STAGE/url-config.js"
 	: > "$STAGE/settings.json"
 	: > "$STAGE/$MARKER_FILE"
-	cat > "$STAGE/appinfo.json" <<'JSON'
+	# The version of the app that is installed, so the replaced manifest never claims a package
+	# that is not there
+	MANIFEST_VERSION=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$ASSETS_DIR/../appinfo.json" 2>/dev/null | head -n 1)
+	[ -n "$MANIFEST_VERSION" ] || MANIFEST_VERSION=0.0.0
+	cat > "$STAGE/appinfo.json" <<JSON
 {
 	"id": "com.webos.app.screensaver",
-	"version": "1.0.0",
+	"version": "$MANIFEST_VERSION",
 	"vendor": "websterwh",
 	"type": "web",
 	"main": "index.html",

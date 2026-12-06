@@ -14,6 +14,7 @@ const { spawnSync } = require('node:child_process');
 
 const REPO = path.join(__dirname, '..');
 const SS_ID = 'com.webos.app.screensaver';
+const OWN_ID = JSON.parse(fs.readFileSync(path.join(REPO, 'appinfo.json'), 'utf8')).id;
 
 const LUNA_STUB = `#!/bin/sh
 while [ $# -gt 0 ]; do
@@ -214,6 +215,11 @@ function sandbox() {
     mounted,
     samState: () => JSON.parse(read(sam)),
     setSam: (o) => fs.writeFileSync(sam, JSON.stringify(o)),
+    setAppVersion: (v) =>
+      fs.writeFileSync(
+        path.join(root, 'app', 'appinfo.json'),
+        JSON.stringify({ id: OWN_ID, version: v }, null, 2)
+      ),
     setReread: (v) => (env.STUB_REREAD = String(v)),
     lunaLog: () => read(log),
     /** Only records that something is mounted there; no contents are copied. */
@@ -249,6 +255,11 @@ test('apply mounts the page over the screensaver and makes the app manager see i
   assert.equal(manifest.main, 'index.html');
   assert.equal(manifest.defaultWindowType, 'screenSaver');
   assert.equal(manifest.title, 'Local Screensaver');
+  // The replaced manifest carries the version of the app that is actually installed
+  box.setAppVersion('1.0.1');
+  box.run(['revert']);
+  box.run(['apply']);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(box.stage, 'appinfo.json'), 'utf8')).version, '1.0.1');
 
   // The mounted app is what LG's directory now shows, and what SAM read
   assert.equal(JSON.parse(fs.readFileSync(path.join(box.appDir, 'appinfo.json'), 'utf8')).main, 'index.html');

@@ -1,6 +1,6 @@
 {
     "id": "org.websterwh.local-screensaver-webos",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "vendor": "websterwh",
     "title": "Local Screensaver",
     "main": "index.html",

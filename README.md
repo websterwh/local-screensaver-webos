@@ -26,15 +26,15 @@ dependency and no video catalog to maintain: the TV renders whatever your page r
 
 ## Install
 
-Grab `org.websterwh.local-screensaver-webos_1.0.0_all.ipk` from
+Grab `org.websterwh.local-screensaver-webos_1.0.1_all.ipk` from
 [Releases](https://github.com/websterwh/local-screensaver-webos/releases/latest), then:
 
 
 Build the package and install it:
 
 ```sh
-sh tools/build-ipk.sh                      # -> dist/org.websterwh.local-screensaver-webos_1.0.0_all.ipk
-ares-install dist/org.websterwh.local-screensaver-webos_1.0.0_all.ipk -d tv
+sh tools/build-ipk.sh                      # -> dist/org.websterwh.local-screensaver-webos_1.0.1_all.ipk
+ares-install dist/org.websterwh.local-screensaver-webos_1.0.1_all.ipk -d tv
 ```
 
 Or copy the `.ipk` to the TV and install it from the Homebrew Channel.
@@ -162,7 +162,7 @@ tests/                  node:test suites
 
 ```sh
 npm test            # 28 tests: settings model, apply.sh against a simulated TV, the package
-npm run build       # dist/org.websterwh.local-screensaver-webos_1.0.0_all.ipk
+npm run build       # dist/org.websterwh.local-screensaver-webos_1.0.1_all.ipk
 
 The build is reproducible: sorted names and epoch timestamps, so the same tree always
 produces the same bytes and you can checksum a published package against your own build.
