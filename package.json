@@ -1,0 +1,11 @@
+{
+  "name": "url-screensaver",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A webOS screensaver that shows a web page of your own",
+  "scripts": {
+    "build": "sh tools/build-ipk.sh",
+    "test": "node --test 'tests/*.test.cjs'",
+    "icons": "python3 tools/make-icons.py"
+  }
+}

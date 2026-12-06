@@ -1,0 +1,15 @@
+{
+    "id": "org.websterwh.url-screensaver",
+    "version": "1.0.0",
+    "vendor": "url-screensaver",
+    "title": "URL Screensaver",
+    "main": "index.html",
+    "icon": "assets/icon80.png",
+    "largeIcon": "assets/icon130.png",
+    "type": "web",
+    "iconColor": "#101418",
+    "appDescription": "Shows a web page of your own on the TV's screensaver",
+    "requiredPermissions": [
+        "all"
+    ]
+}

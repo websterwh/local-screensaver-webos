@@ -1,0 +1,453 @@
+<!doctype html>
+<!--
+  URL Screensaver - settings app.
+
+  Plain HTML and ES5 JavaScript with no build step and no libraries: the whole app is this file
+  plus assets/. The remote drives it with the arrow keys, OK and Back; text is typed on the TV's
+  own on-screen keyboard, which webOS shows for any focused input.
+
+  Files are written and scripts are run through the Homebrew Channel's exec service, which runs
+  them as root - that is what mounting the screensaver needs. Web apps can read files inside
+  their own app directory only, so the settings are read with a plain XHR to assets/settings.json.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>URL Screensaver</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #101418; color: #e8eef5;
+               font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  #app { display: flex; flex-direction: column; height: 100%; padding: 48px 64px 32px; }
+
+  header { display: flex; align-items: baseline; gap: 28px; margin-bottom: 10px; }
+  h1 { font-size: 40px; font-weight: 300; letter-spacing: -0.5px; margin: 0; }
+  #state { font-size: 26px; color: #8fa3b8; }
+  #state.on { color: #4cc38a; }
+  #state.pending { color: #e8b64c; }
+
+  #rows { flex: 1; margin-top: 22px; overflow-y: auto; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 40px;
+         padding: 18px 26px; border-radius: 8px; border: 3px solid transparent;
+         font-size: 30px; font-weight: 300; }
+  .row .label { color: #cfdae6; flex: none; }
+  .row .value { color: #ffffff; text-align: right; overflow: hidden; text-overflow: ellipsis;
+                white-space: nowrap; direction: ltr; }
+  .row.action .label { color: #ffffff; }
+  .row.hint .value { color: #8fa3b8; font-size: 24px; }
+  .row.focused { border-color: #3d8bfd; background: #1a2530; }
+  .row.separator { margin-top: 26px; border-top: 2px solid #22303d; border-radius: 0;
+                   padding-top: 26px; }
+
+  #editor { display: none; padding: 18px 26px; }
+  #editor input { width: 100%; font: 300 30px "Helvetica Neue", Helvetica, Arial, sans-serif;
+                  color: #fff; background: #1a2530; border: 3px solid #3d8bfd;
+                  border-radius: 8px; padding: 16px 20px; outline: none; }
+
+  footer { margin-top: 18px; border-top: 2px solid #22303d; padding-top: 16px; }
+  #status { font: 22px monospace; color: #9fb0c0; white-space: pre-wrap; word-break: break-word;
+            max-height: 220px; overflow-y: auto; }
+  #help { font-size: 21px; color: #6e8092; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>URL Screensaver</h1>
+    <span id="state">checking&hellip;</span>
+  </header>
+
+  <div id="rows"></div>
+  <div id="editor"><input id="url-input" type="text" spellcheck="false" autocomplete="off"></div>
+
+  <footer>
+    <div id="status">Ready.</div>
+    <div id="help">Up / Down to move, OK to change. Text is typed on the TV keyboard.</div>
+  </footer>
+</div>
+<script src="assets/url-config.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var APP_ID = 'org.websterwh.url-screensaver';
+  // Where a root install and a developer-mode install put the app; the one that is there wins.
+  var CANDIDATES = [
+    '/usr/palm/applications/' + APP_ID,
+    '/media/developer/apps/usr/palm/applications/' + APP_ID
+  ];
+  var PERSIST_DIR = '/var/lib/webosbrew/url-screensaver';
+
+  var rowsEl = document.getElementById('rows');
+  var stateEl = document.getElementById('state');
+  var statusEl = document.getElementById('status');
+  var editorEl = document.getElementById('editor');
+  var inputEl = document.getElementById('url-input');
+
+  var basePath = '';
+  var settings = UrlConfig.normalize(null);
+  var focused = 0;
+  var editing = false;
+  var busy = false;
+
+  function shQuote(value) {
+    return "'" + String(value).replace(/'/g, "'\\''") + "'";
+  }
+
+  function settingsPath() {
+    return basePath + '/assets/settings.json';
+  }
+
+  function applyScript() {
+    return basePath + '/assets/apply.sh';
+  }
+
+  // ---- luna ----
+
+  function lunaCall(uri, params, callback) {
+    var parts = /^luna:\/\/([^\/]+)\/(.+)$/.exec(uri);
+    if (!parts) {
+      callback({ errorText: 'bad luna uri: ' + uri });
+      return;
+    }
+    if (typeof PalmServiceBridge !== 'undefined') {
+      var bridge = new PalmServiceBridge();
+      bridge.onservicecallback = function (message) {
+        var parsed;
+        try {
+          parsed = JSON.parse(message);
+        } catch (e) {
+          parsed = { errorText: String(message) };
+        }
+        callback(parsed);
+      };
+      bridge.call(uri, JSON.stringify(params || {}));
+      return;
+    }
+    if (window.webOS && webOS.service && webOS.service.request) {
+      webOS.service.request('luna://' + parts[1] + '/', {
+        method: parts[2],
+        parameters: params || {},
+        onSuccess: callback,
+        onFailure: callback
+      });
+      return;
+    }
+    callback({ errorText: 'no luna bridge in this web engine' });
+  }
+
+  // Runs a shell command as root. The Homebrew Channel service answers with returnValue,
+  // stdoutString and stderrString.
+  function exec(command, callback) {
+    statusEl.textContent = '$ ' + command;
+    lunaCall('luna://org.webosbrew.hbchannel.service/exec', { command: command }, function (reply) {
+      var out = (reply.stdoutString || '') + (reply.stderrString || '');
+      var ok = reply.returnValue === true || (reply.returnValue && reply.returnValue !== false);
+      if (!ok) {
+        statusEl.textContent = 'Failed: ' + (reply.errorText || 'no answer') + (out ? '\n' + out : '');
+      } else {
+        statusEl.textContent = out ? out : 'Done.';
+      }
+      callback(ok, out, reply);
+    });
+  }
+
+  // ---- settings file ----
+
+  function readSettings(callback) {
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', 'assets/settings.json?t=' + Date.now(), true);
+    xhr.timeout = 5000;
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) {
+        return;
+      }
+      var raw = null;
+      if (xhr.status === 200 || xhr.status === 0) {
+        try {
+          raw = JSON.parse(xhr.responseText);
+        } catch (e) {
+          raw = null;
+        }
+      }
+      callback(raw);
+    };
+    xhr.ontimeout = function () {
+      callback(null);
+    };
+    xhr.send();
+  }
+
+  function settingsCommand(json) {
+    var line = "printf '%s\\n' " + shQuote(json);
+    return 'mkdir -p ' + PERSIST_DIR + ' && ' + line + ' > ' + shQuote(settingsPath()) +
+      ' && ' + line + ' > ' + shQuote(PERSIST_DIR + '/settings.json');
+  }
+
+  // ---- rendering ----
+
+  var ROWS = [
+    { id: 'url', label: 'Web address', kind: 'url' },
+    { id: 'mode', label: 'How it is shown', kind: 'choice' },
+    { id: 'refresh', label: 'Reload the page', kind: 'choice' },
+    { id: 'dim', label: 'Dim the screen', kind: 'choice' },
+    { id: 'clock', label: 'Clock', kind: 'choice' },
+    { id: 'save', label: 'Save and apply', kind: 'action', separator: true },
+    { id: 'test', label: 'Start the screensaver now', kind: 'action' },
+    { id: 'reload', label: 'Reload settings', kind: 'action' },
+    { id: 'revert', label: "Put LG's screensaver back", kind: 'action' }
+  ];
+
+  function valueOf(id) {
+    switch (id) {
+      case 'url':
+        return settings.url || 'not set';
+      case 'mode':
+        return settings.mode === 'redirect' ? 'Open the page directly' : 'Page inside the screensaver';
+      case 'refresh':
+        return settings.refreshMinutes ? 'Every ' + settings.refreshMinutes + ' min' : 'Never';
+      case 'dim':
+        return settings.dim ? settings.dim + '%' : 'Off';
+      case 'clock':
+        return settings.clock ? 'On' : 'Off';
+      default:
+        return '';
+    }
+  }
+
+  function render() {
+    rowsEl.innerHTML = '';
+    var focusedEl = null;
+    for (var i = 0; i < ROWS.length; i++) {
+      var row = ROWS[i];
+      var el = document.createElement('div');
+      el.className = 'row ' + row.kind +
+        (i === focused && !editing ? ' focused' : '') +
+        (row.separator ? ' separator' : '');
+      var label = document.createElement('span');
+      label.className = 'label';
+      label.textContent = row.label;
+      el.appendChild(label);
+      var value = document.createElement('span');
+      value.className = 'value';
+      value.textContent = valueOf(row.id);
+      el.appendChild(value);
+      rowsEl.appendChild(el);
+      if (i === focused && !editing) {
+        focusedEl = el;
+      }
+    }
+    // 720p cards do not fit all of the rows: keep the one with the focus on screen
+    if (focusedEl) {
+      focusedEl.scrollIntoView(false);
+    }
+  }
+
+  function setState(text, cls) {
+    stateEl.textContent = text;
+    stateEl.className = cls || '';
+  }
+
+  function refreshStatus() {
+    if (!basePath) {
+      return;
+    }
+    lunaCall('luna://org.webosbrew.hbchannel.service/exec',
+      { command: 'sh ' + shQuote(applyScript()) + ' status' }, function (reply) {
+        var out = String(reply.stdoutString || '').replace(/\s+$/, '');
+        if (out === 'applied') {
+          setState('applied', 'on');
+        } else if (out === 'pending') {
+          setState('mounted, not registered yet', 'pending');
+        } else if (out === 'stock') {
+          setState("LG's screensaver is active", '');
+        } else {
+          setState('unknown', '');
+        }
+      });
+  }
+
+  // ---- actions ----
+
+  function cycle(id) {
+    if (id === 'mode') {
+      settings.mode = settings.mode === 'redirect' ? 'iframe' : 'redirect';
+    } else if (id === 'refresh') {
+      var r = UrlConfig.REFRESH_CHOICES;
+      settings.refreshMinutes = r[(r.indexOf(settings.refreshMinutes) + 1) % r.length];
+    } else if (id === 'dim') {
+      var d = UrlConfig.DIM_CHOICES;
+      settings.dim = d[(d.indexOf(settings.dim) + 1) % d.length];
+    } else if (id === 'clock') {
+      settings.clock = !settings.clock;
+    }
+    render();
+  }
+
+  function startEditing() {
+    editing = true;
+    editorEl.style.display = 'block';
+    rowsEl.style.display = 'none';
+    inputEl.value = settings.url;
+    inputEl.focus();
+    inputEl.setSelectionRange(0, inputEl.value.length);
+  }
+
+  function stopEditing(commit) {
+    if (!editing) {
+      return;
+    }
+    editing = false;
+    if (commit) {
+      settings.url = UrlConfig.normalizeUrl(inputEl.value);
+    }
+    editorEl.style.display = 'none';
+    rowsEl.style.display = 'block';
+    statusEl.textContent = commit ? 'Address updated. Press Save and apply to use it.' : 'Cancelled.';
+    render();
+  }
+
+  function save() {
+    if (!basePath) {
+      statusEl.textContent = 'Cannot find the app directory.';
+      return false;
+    }
+    var problem = UrlConfig.validate(settings);
+    if (problem) {
+      statusEl.textContent = problem;
+      return false;
+    }
+    busy = true;
+    setState('saving…', 'pending');
+    exec(settingsCommand(JSON.stringify(settings, null, 2)), function (ok) {
+      if (!ok) {
+        busy = false;
+        setState('save failed', '');
+        return;
+      }
+      exec('sh ' + shQuote(applyScript()) + ' enable', function (ok2, out) {
+        busy = false;
+        if (!ok2) {
+          setState('apply failed', '');
+          return;
+        }
+        var slash = out.indexOf('[-]');
+        if (slash >= 0) {
+          setState('apply failed', '');
+        }
+        refreshStatus();
+      });
+    });
+    return true;
+  }
+
+  function test() {
+    exec("luna-send -n 1 'luna://com.webos.service.tvpower/power/turnOnScreenSaver' '{}'",
+      function () {
+        statusEl.textContent += '\nThe screensaver starts within a few seconds. Press any key to close it.';
+      });
+  }
+
+  function revert() {
+    setState('removing…', 'pending');
+    exec('rm -f /var/lib/webosbrew/init.d/50-url-screensaver && sh ' + shQuote(applyScript()) + ' revert',
+      function () {
+        refreshStatus();
+      });
+  }
+
+  function reloadSettings() {
+    readSettings(function (raw) {
+      settings = UrlConfig.normalize(raw);
+      render();
+      statusEl.textContent = 'Settings reloaded.';
+    });
+  }
+
+  function activate() {
+    var row = ROWS[focused];
+    if (!row || busy) {
+      return;
+    }
+    if (row.id === 'url') {
+      startEditing();
+    } else if (row.kind === 'choice') {
+      cycle(row.id);
+    } else if (row.id === 'save') {
+      save();
+    } else if (row.id === 'test') {
+      test();
+    } else if (row.id === 'revert') {
+      revert();
+    } else if (row.id === 'reload') {
+      reloadSettings();
+    }
+  }
+
+  function move(delta) {
+    focused = (focused + delta + ROWS.length) % ROWS.length;
+    render();
+  }
+
+  // ---- input ----
+
+  document.addEventListener('keydown', function (e) {
+    var key = e.keyCode;
+    if (editing) {
+      if (key === 13) {
+        stopEditing(true);
+        e.preventDefault();
+      } else if (key === 27 || key === 461) {
+        stopEditing(false);
+        e.preventDefault();
+      }
+      return;
+    }
+    if (key === 38) {
+      move(-1);
+      e.preventDefault();
+    } else if (key === 40) {
+      move(1);
+      e.preventDefault();
+    } else if (key === 13) {
+      activate();
+      e.preventDefault();
+    }
+  });
+
+  inputEl.addEventListener('keydown', function (e) {
+    // Without this the same Enter reaches the document handler and opens the editor again
+    if (e.keyCode === 13) {
+      e.stopPropagation();
+      e.preventDefault();
+      stopEditing(true);
+    } else if (e.keyCode === 27 || e.keyCode === 461) {
+      e.stopPropagation();
+      e.preventDefault();
+      stopEditing(false);
+    }
+  });
+  inputEl.addEventListener('blur', function () {
+    // Closing the on-screen keyboard without OK: keep what was typed, do not lose it
+    stopEditing(true);
+  });
+
+  // ---- start ----
+
+  render();
+  exec('for p in ' + CANDIDATES.map(shQuote).join(' ') + '; do [ -f "$p/assets/apply.sh" ] && echo "$p"; done',
+    function (ok, out) {
+      var found = String(out || '').replace(/\s+$/, '');
+      basePath = found.split('\n')[0] || CANDIDATES[0];
+      statusEl.textContent = 'App directory: ' + basePath;
+      readSettings(function (raw) {
+        settings = UrlConfig.normalize(raw);
+        render();
+        refreshStatus();
+      });
+    });
+}());
+</script>
+</body>
+</html>
