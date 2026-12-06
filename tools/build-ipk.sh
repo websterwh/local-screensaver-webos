@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Builds the installable package: dist/org.websterwh.url-screensaver_<version>_all.ipk
+# Builds the installable package: dist/org.websterwh.local-screensaver-webos_<version>_all.ipk
 #
 # An ipk is an ar archive holding debian-binary, control.tar.gz and data.tar.gz, in that
 # order. This does the same thing ares-package does, so the result installs with ares-install
@@ -20,7 +20,7 @@ VERSION=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' appi
 [ -n "$VERSION" ] || { echo "[-] no version in appinfo.json" >&2; exit 1; }
 
 IPK="$ROOT/dist/${APP_ID}_${VERSION}_all.ipk"
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/url-screensaver-build.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/local-screensaver-build.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 
 # BSD tar (macOS) has no --owner and sorts differently; the package does not need either

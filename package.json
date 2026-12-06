@@ -1,5 +1,5 @@
 {
-  "name": "url-screensaver",
+  "name": "local-screensaver-webos",
   "version": "1.0.0",
   "private": true,
   "description": "A webOS screensaver that shows a web page of your own",

@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  URL Screensaver - settings app.
+  Local Screensaver - settings app.
 
   Plain HTML and ES5 JavaScript with no build step and no libraries: the whole app is this file
   plus assets/. The remote drives it with the arrow keys, OK and Back; text is typed on the TV's
@@ -14,7 +14,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>URL Screensaver</title>
+<title>Local Screensaver</title>
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #101418; color: #e8eef5;
@@ -54,7 +54,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>URL Screensaver</h1>
+    <h1>Local Screensaver</h1>
     <span id="state">checking&hellip;</span>
   </header>
 
@@ -71,13 +71,13 @@
 (function () {
   'use strict';
 
-  var APP_ID = 'org.websterwh.url-screensaver';
+  var APP_ID = 'org.websterwh.local-screensaver-webos';
   // Where a root install and a developer-mode install put the app; the one that is there wins.
   var CANDIDATES = [
     '/usr/palm/applications/' + APP_ID,
     '/media/developer/apps/usr/palm/applications/' + APP_ID
   ];
-  var PERSIST_DIR = '/var/lib/webosbrew/url-screensaver';
+  var PERSIST_DIR = '/var/lib/webosbrew/local-screensaver';
 
   var rowsEl = document.getElementById('rows');
   var stateEl = document.getElementById('state');
@@ -351,7 +351,7 @@
 
   function revert() {
     setState('removing…', 'pending');
-    exec('rm -f /var/lib/webosbrew/init.d/50-url-screensaver && sh ' + shQuote(applyScript()) + ' revert',
+    exec('rm -f /var/lib/webosbrew/init.d/50-local-screensaver && sh ' + shQuote(applyScript()) + ' revert',
       function () {
         refreshStatus();
       });

@@ -63,7 +63,7 @@ test('normalize(null) is the shipped default', () => {
 });
 
 test('validate says what to do, not just that it failed', () => {
-  assert.match(UrlConfig.validate(UrlConfig.normalize(null)), /Open the URL Screensaver app/);
+  assert.match(UrlConfig.validate(UrlConfig.normalize(null)), /Open the Local Screensaver app/);
   assert.match(UrlConfig.validate({ url: 'javascript:alert(1)' }), /Not a web address/);
   assert.equal(UrlConfig.validate({ url: '192.168.1.50:8080' }), '');
   assert.equal(UrlConfig.validate({ url: 'https://example.com/' }), '');

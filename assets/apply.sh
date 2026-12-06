@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# URL Screensaver - shows a web page on the screensaver of a rooted LG webOS TV.
+# Local Screensaver - shows a web page on the screensaver of a rooted LG webOS TV.
 #
 # The stock screensaver application (com.webos.app.screensaver) is replaced by the small web
 # app in this directory: it is bind-mounted over LG's application folder and the app manager
@@ -8,7 +8,7 @@
 # reboot - puts LG's screensaver back.
 #
 # Usage:
-#   apply.sh apply     mount the URL screensaver
+#   apply.sh apply     mount the local screensaver
 #   apply.sh enable    apply and also mount it at every boot
 #   apply.sh disable   stop mounting it at boot and put the stock screensaver back
 #   apply.sh revert    put the stock screensaver back
@@ -27,16 +27,16 @@ APP_ID="com.webos.app.screensaver"
 MARKER='"main": *"index.html"'
 # Only in our own stage directory, so a foreign mount (another screensaver app) is never
 # unmounted by this script.
-MARKER_FILE=".url-screensaver-stage"
+MARKER_FILE=".local-screensaver-stage"
 
 # Overridable so tests can run the whole script against a temporary directory tree.
-APP_DIR=${URLSA_APP_DIR:-/usr/palm/applications/$APP_ID}
-STAGE=${URLSA_STAGE:-/tmp/url-screensaver-stage}
-PERSIST_DIR=${URLSA_PERSIST_DIR:-/var/lib/webosbrew/url-screensaver}
-AUTOSTART=${URLSA_AUTOSTART:-/var/lib/webosbrew/init.d/50-url-screensaver}
-SAM=${URLSA_SAM:-luna://com.webos.applicationManager}
-BLOCK_SCHEMA=${URLSA_BLOCK_SCHEMA:-/etc/palm/schemas/sam/applicationManager.blockSystemApp.schema}
-OS_INFO=${URLSA_OS_INFO:-/var/run/nyx/os_info.json}
+APP_DIR=${LSS_APP_DIR:-/usr/palm/applications/$APP_ID}
+STAGE=${LSS_STAGE:-/tmp/local-screensaver-stage}
+PERSIST_DIR=${LSS_PERSIST_DIR:-/var/lib/webosbrew/local-screensaver}
+AUTOSTART=${LSS_AUTOSTART:-/var/lib/webosbrew/init.d/50-local-screensaver}
+SAM=${LSS_SAM:-luna://com.webos.applicationManager}
+BLOCK_SCHEMA=${LSS_BLOCK_SCHEMA:-/etc/palm/schemas/sam/applicationManager.blockSystemApp.schema}
+OS_INFO=${LSS_OS_INFO:-/var/run/nyx/os_info.json}
 
 PERSIST="$PERSIST_DIR/settings.json"
 SETTINGS="$ASSETS_DIR/settings.json"
@@ -127,7 +127,7 @@ sam_restart() {
 # webOS 3.x has neither of the reread methods below; blocking an app that does not exist is
 # harmless where the method does exist, so that tells the two apart.
 sam_no_reread() {
-	sam_call blockSystemApp '{"id":"url-screensaver.probe"}' 'unknown method'
+	sam_call blockSystemApp '{"id":"local-screensaver.probe"}' 'unknown method'
 }
 
 # LG keeps blocked system apps in a list that survives reboots. SAM refuses to release an app
@@ -171,9 +171,9 @@ sam_reread() { # app pattern
 # then rereads that one app. A block publishes the app as "removed", which the launcher takes
 # as an uninstall.
 request_reload() { # app
-	echo "not an ipk" > /tmp/url-screensaver-reread.ipk
+	echo "not an ipk" > /tmp/local-screensaver-reread.ipk
 	luna_call "luna://com.webos.appInstallService/dev/install" \
-		"{\"id\":\"$1\",\"ipkUrl\":\"/tmp/url-screensaver-reread.ipk\",\"subscribe\":false}" . || true
+		"{\"id\":\"$1\",\"ipkUrl\":\"/tmp/local-screensaver-reread.ipk\",\"subscribe\":false}" . || true
 }
 
 sam_reload() { # app pattern
@@ -225,10 +225,10 @@ build_stage() {
 {
 	"id": "com.webos.app.screensaver",
 	"version": "1.0.0",
-	"vendor": "url-screensaver",
+	"vendor": "websterwh",
 	"type": "web",
 	"main": "index.html",
-	"title": "URL Screensaver",
+	"title": "Local Screensaver",
 	"icon": "",
 	"visible": false,
 	"noSplashOnLaunch": true,

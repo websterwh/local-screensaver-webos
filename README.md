@@ -1,4 +1,4 @@
-# URL Screensaver
+# Local Screensaver
 
 A screensaver for rooted LG webOS TVs that shows **a web page of your own** full screen: a
 self-hosted dashboard, a Grafana board, a family calendar, a photo frame page. Think Android
@@ -26,20 +26,20 @@ dependency and no video catalog to maintain: the TV renders whatever your page r
 
 ## Install
 
-Grab `org.websterwh.url-screensaver_1.0.0_all.ipk` from
-[Releases](https://github.com/websterwh/webos-url-screensaver/releases/latest), then:
+Grab `org.websterwh.local-screensaver-webos_1.0.0_all.ipk` from
+[Releases](https://github.com/websterwh/local-screensaver-webos/releases/latest), then:
 
 
 Build the package and install it:
 
 ```sh
-sh tools/build-ipk.sh                      # -> dist/org.websterwh.url-screensaver_1.0.0_all.ipk
-ares-install dist/org.websterwh.url-screensaver_1.0.0_all.ipk -d tv
+sh tools/build-ipk.sh                      # -> dist/org.websterwh.local-screensaver-webos_1.0.0_all.ipk
+ares-install dist/org.websterwh.local-screensaver-webos_1.0.0_all.ipk -d tv
 ```
 
 Or copy the `.ipk` to the TV and install it from the Homebrew Channel.
 
-Then open **URL Screensaver** in the launcher:
+Then open **Local Screensaver** in the launcher:
 
 1. **Web address** — OK opens the TV keyboard. `192.168.1.50:8080/dashboard` is enough;
    `http://` is added for you.
@@ -73,7 +73,7 @@ The same settings are a JSON file on the TV:
 
 ```sh
 ssh root@LGwebOSTV
-cat > /media/developer/apps/usr/palm/applications/org.websterwh.url-screensaver/assets/settings.json <<'JSON'
+cat > /media/developer/apps/usr/palm/applications/org.websterwh.local-screensaver-webos/assets/settings.json <<'JSON'
 { "url": "http://192.168.1.50:8080/dashboard", "mode": "iframe",
   "refreshMinutes": 5, "dim": 30, "clock": true, "background": "#000000" }
 JSON
@@ -87,7 +87,7 @@ starts — no need to apply again. (A root install lives in `/usr/palm/applicati
 
 `assets/apply.sh` does three things, and undoes all of them on `revert`:
 
-1. Builds a small web app in `/tmp/url-screensaver-stage` (an `appinfo.json` with
+1. Builds a small web app in `/tmp/local-screensaver-stage` (an `appinfo.json` with
    `defaultWindowType: "screenSaver"`, the screensaver page, and the settings) and bind-mounts it
    over `/usr/palm/applications/com.webos.app.screensaver`. Nothing on the TV is modified: the
    stock app is hidden, not replaced, and a reboot clears the mount.
@@ -108,19 +108,19 @@ directory), which is what makes the screensaver survive a reboot.
 
 ```sh
 # In the app: "Put LG's screensaver back"
-sh /media/developer/apps/usr/palm/applications/org.websterwh.url-screensaver/assets/apply.sh disable
-ares-remove -d tv org.websterwh.url-screensaver
+sh /media/developer/apps/usr/palm/applications/org.websterwh.local-screensaver-webos/assets/apply.sh disable
+ares-remove -d tv org.websterwh.local-screensaver-webos
 ```
 
 `disable` unmounts, removes the boot hook and leaves the settings in
-`/var/lib/webosbrew/url-screensaver/settings.json` — they are restored if you reinstall.
+`/var/lib/webosbrew/local-screensaver/settings.json` — they are restored if you reinstall.
 
 ## Troubleshooting
 
 | Symptom | Cause and fix |
 | --- | --- |
 | Black screen, no error | The page refuses to be framed. Switch to *Open the page directly*. |
-| "No URL set yet. Open the URL Screensaver app…" | Nothing saved yet, or `settings.json` is not readable. |
+| "No URL set yet. Open the Local Screensaver app…" | Nothing saved yet, or `settings.json` is not readable. |
 | Apply says *Another screensaver app is mounted here* | Aerial (or another custom screensaver) is applied. This one replaces it while it is applied; reverting brings that one back. Do not enable both boot hooks. |
 | App state says **mounted, not registered yet** | SAM has not reread the app. Apply again; if it keeps happening, reboot and apply. |
 | Apply says *did not pick up the mounted screensaver* | SAM refused to reread. The stock screensaver was put back — apply again after a reboot. |
@@ -131,7 +131,7 @@ ares-remove -d tv org.websterwh.url-screensaver
 Logs:
 
 ```sh
-sh /media/developer/apps/usr/palm/applications/org.websterwh.url-screensaver/assets/apply.sh status
+sh /media/developer/apps/usr/palm/applications/org.websterwh.local-screensaver-webos/assets/apply.sh status
 journalctl -u sam -n 50
 ```
 
@@ -162,7 +162,7 @@ tests/                  node:test suites
 
 ```sh
 npm test            # 28 tests: settings model, apply.sh against a simulated TV, the package
-npm run build       # dist/org.websterwh.url-screensaver_1.0.0_all.ipk
+npm run build       # dist/org.websterwh.local-screensaver-webos_1.0.0_all.ipk
 ```
 
 `tests/apply.test.cjs` replaces `mount`, `umount`, `findmnt`, `luna-send` and `sleep` with stubs

@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  URL Screensaver - the page that runs as the TV's screensaver.
+  Local Screensaver - the page that runs as the TV's screensaver.
 
   apply.sh bind-mounts this directory over /usr/palm/applications/com.webos.app.screensaver
   (see assets/apply.sh), so this file is served as index.html from the screensaver app's own
@@ -14,7 +14,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>URL Screensaver</title>
+<title>Local Screensaver</title>
 <style>
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
                background: #000; cursor: none; }
@@ -46,7 +46,7 @@
 <iframe id="page" allow="autoplay; fullscreen" referrerpolicy="no-referrer"></iframe>
 <div id="dim"></div>
 <div id="clock"><div class="time"></div><div class="date"></div></div>
-<div id="notice"><h1>URL Screensaver</h1><p id="notice-text"></p></div>
+<div id="notice"><h1>Local Screensaver</h1><p id="notice-text"></p></div>
 <div id="debug"></div>
 <script src="url-config.js"></script>
 <script>

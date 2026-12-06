@@ -1,8 +1,8 @@
 {
-    "id": "org.websterwh.url-screensaver",
+    "id": "org.websterwh.local-screensaver-webos",
     "version": "1.0.0",
-    "vendor": "url-screensaver",
-    "title": "URL Screensaver",
+    "vendor": "websterwh",
+    "title": "Local Screensaver",
     "main": "index.html",
     "icon": "assets/icon80.png",
     "largeIcon": "assets/icon130.png",

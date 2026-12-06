@@ -11,7 +11,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const REPO = path.join(__dirname, '..');
-const APP_ID = 'org.websterwh.url-screensaver';
+const APP_ID = 'org.websterwh.local-screensaver-webos';
 
 function run(cmd, args, opts) {
   return execFileSync(cmd, args, { encoding: 'utf8', cwd: REPO, ...opts });
@@ -25,7 +25,7 @@ function build() {
 }
 
 function member(ipk, name) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'url-screensaver-ipk-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'local-screensaver-ipk-'));
   const file = path.join(dir, name);
   fs.writeFileSync(file, run('ar', ['p', ipk, name], { encoding: 'buffer' }));
   return file;
@@ -92,7 +92,7 @@ test('the app is packaged where webOS looks for it, with the modes it needs', ()
 
 test('the packaged manifest and packageinfo agree with the repo', () => {
   const ipk = build();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'url-screensaver-extract-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'local-screensaver-extract-'));
   run('tar', ['xzf', member(ipk, 'data.tar.gz'), '-C', dir]);
 
   const packaged = JSON.parse(
@@ -111,7 +111,7 @@ test('the packaged manifest and packageinfo agree with the repo', () => {
 
 test('the packaged screensaver page is the one in assets', () => {
   const ipk = build();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'url-screensaver-extract-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'local-screensaver-extract-'));
   run('tar', ['xzf', member(ipk, 'data.tar.gz'), '-C', dir]);
   for (const name of ['screensaver.html', 'url-config.js', 'settings.json']) {
     assert.equal(

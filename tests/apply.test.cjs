@@ -134,7 +134,7 @@ const STOCK_APPINFO = JSON.stringify(
 );
 
 function sandbox() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'url-screensaver-test-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'local-screensaver-test-'));
   const bin = path.join(root, 'bin');
   const backup = path.join(root, 'backup');
   const appDir = path.join(root, 'stock-screensaver');
@@ -177,12 +177,12 @@ function sandbox() {
   const env = {
     PATH: `${bin}:${process.env.PATH}`,
     HOME: root,
-    URLSA_APP_DIR: appDir,
-    URLSA_STAGE: path.join(root, 'stage'),
-    URLSA_PERSIST_DIR: path.join(root, 'persist'),
-    URLSA_AUTOSTART: path.join(root, 'init.d', '50-url-screensaver'),
-    URLSA_OS_INFO: osInfo,
-    URLSA_BLOCK_SCHEMA: path.join(root, 'no-schema.json'),
+    LSS_APP_DIR: appDir,
+    LSS_STAGE: path.join(root, 'stage'),
+    LSS_PERSIST_DIR: path.join(root, 'persist'),
+    LSS_AUTOSTART: path.join(root, 'init.d', '50-local-screensaver'),
+    LSS_OS_INFO: osInfo,
+    LSS_BLOCK_SCHEMA: path.join(root, 'no-schema.json'),
     STUB_SAM: sam,
     STUB_MOUNTS: mounts,
     STUB_LOG: log,
@@ -207,9 +207,9 @@ function sandbox() {
     assets,
     sam,
     osInfo,
-    stage: env.URLSA_STAGE,
+    stage: env.LSS_STAGE,
     persist: path.join(root, 'persist', 'settings.json'),
-    autostart: env.URLSA_AUTOSTART,
+    autostart: env.LSS_AUTOSTART,
     appSettings: settingsOfApp(),
     mounted,
     samState: () => JSON.parse(read(sam)),
@@ -242,17 +242,17 @@ test('apply mounts the page over the screensaver and makes the app manager see i
   // The stage is what the screensaver app serves from
   assert.ok(fs.existsSync(path.join(box.stage, 'index.html')));
   assert.ok(fs.existsSync(path.join(box.stage, 'url-config.js')));
-  assert.ok(fs.existsSync(path.join(box.stage, '.url-screensaver-stage')));
+  assert.ok(fs.existsSync(path.join(box.stage, '.local-screensaver-stage')));
   const manifest = JSON.parse(fs.readFileSync(path.join(box.stage, 'appinfo.json'), 'utf8'));
   assert.equal(manifest.id, SS_ID);
   assert.equal(manifest.type, 'web');
   assert.equal(manifest.main, 'index.html');
   assert.equal(manifest.defaultWindowType, 'screenSaver');
-  assert.equal(manifest.title, 'URL Screensaver');
+  assert.equal(manifest.title, 'Local Screensaver');
 
   // The mounted app is what LG's directory now shows, and what SAM read
   assert.equal(JSON.parse(fs.readFileSync(path.join(box.appDir, 'appinfo.json'), 'utf8')).main, 'index.html');
-  assert.equal(box.samState().title, 'URL Screensaver');
+  assert.equal(box.samState().title, 'Local Screensaver');
   assert.equal(box.run(['status']).out.trim(), 'applied');
 });
 
@@ -410,7 +410,7 @@ test('webOS 26 gets the block flag its schema requires, older firmware does not'
   assert.doesNotMatch(withoutSchema.lunaLog(), /forceBlockSystemApp/);
 
   const withSchema = sandbox();
-  fs.writeFileSync(withSchema.env.URLSA_BLOCK_SCHEMA, '{"parameters":[{"name":"forceBlockSystemApp"}]}');
+  fs.writeFileSync(withSchema.env.LSS_BLOCK_SCHEMA, '{"parameters":[{"name":"forceBlockSystemApp"}]}');
   assert.equal(withSchema.run(['apply']).code, 0);
   assert.match(
     withSchema.lunaLog(),

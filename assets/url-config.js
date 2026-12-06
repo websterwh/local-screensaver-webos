@@ -1,5 +1,5 @@
 /*
- * URL Screensaver - settings model, shared by the screensaver page, the settings app
+ * Local Screensaver - settings model, shared by the screensaver page, the settings app
  * and the tests.
  *
  * ES5 only: the oldest webOS with a web screensaver is Chromium 53, and nothing here
@@ -93,7 +93,7 @@
   function validate(settings) {
     var s = normalize(settings);
     if (!s.url) {
-      return 'No URL set yet. Open the URL Screensaver app and enter one.';
+      return 'No URL set yet. Open the Local Screensaver app and enter one.';
     }
     if (!isWebUrl(s.url)) {
       return 'Not a web address: ' + s.url + ' (only http:// and https:// pages can be shown).';
