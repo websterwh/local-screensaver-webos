@@ -45,6 +45,9 @@ test('the package has the three members an ipk needs, in order', () => {
   const ipk = build();
   assert.equal(run('ar', ['t', ipk]).trim().split('\n').join(' '), 'debian-binary control.tar.gz data.tar.gz');
   assert.equal(run('ar', ['p', ipk, 'debian-binary']), '2.0\n');
+  // webOS pkgverifier rejects SVR4 trailing '/' on ar member names with -5
+  const header = fs.readFileSync(ipk).subarray(0, 68).toString('ascii');
+  assert.match(header, /^!<arch>\ndebian-binary   0           0     0     100644  4         `\n$/);
 });
 
 test('the control file names the app and its version', () => {

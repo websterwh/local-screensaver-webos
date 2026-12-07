@@ -79,20 +79,16 @@ chmod 755 "$APP_DIR/assets/apply.sh"
 ( cd "$WORK/data" && tar $TAROPTS -cf - usr | gzip -n -9 > "$WORK/data.tar.gz" )
 
 mkdir -p "$ROOT/dist"
-# ar records member timestamps unless told not to; -D keeps the archive reproducible.
-# Older ar implementations without -D still produce a valid package.
-ar_add() {
-	out=$1
-	shift
-	rm -f "$out"
-	ar rcD "$out" "$@" 2>/dev/null && return 0
-	rm -f "$out"
-	ar rc "$out" "$@" 2>/dev/null && return 0
-	rm -f "$out"
-	return 1
-}
-( cd "$WORK" && ar_add "$IPK" ./debian-binary ./control.tar.gz ./data.tar.gz ) ||
-	( cd "$WORK" && ar_add "$IPK" debian-binary control.tar.gz data.tar.gz )
+# Write the common ar format directly (space-padded names, no trailing '/', mode 100644,
+# epoch mtime). GNU ar's SVR4 trailing '/' makes webOS pkgverifier reject the ipk with -5.
+rm -f "$IPK"
+printf '!<arch>\n' > "$IPK"
+for name in debian-binary control.tar.gz data.tar.gz; do
+	size=$(wc -c < "$WORK/$name" | tr -d ' ')
+	printf '%-16s%-12s%-6s%-6s%-8s%-10s`\n' "$name" 0 0 0 100644 "$size" >> "$IPK"
+	cat "$WORK/$name" >> "$IPK"
+	[ $((size % 2)) -eq 1 ] && printf '\n' >> "$IPK"
+done
 
 echo "[+] $IPK ($(wc -c < "$IPK" | tr -d ' ') bytes)"
 
