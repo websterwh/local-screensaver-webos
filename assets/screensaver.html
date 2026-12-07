@@ -5,8 +5,8 @@
   apply.sh bind-mounts this directory over /usr/palm/applications/com.webos.app.screensaver
   (see assets/apply.sh), so this file is served as index.html from the screensaver app's own
   directory and reads its settings from the settings.json next to it. That file is the app's
-  own assets/settings.json, mounted in, so a URL saved in the app is in effect the next time
-  the screensaver starts.
+  own assets/settings.json, mounted in, so settings saved in the app take effect the next
+  time the screensaver starts.
 
   A web app can only read files inside its own app directory, so everything here is relative.
 -->
@@ -18,18 +18,22 @@
 <style>
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
                background: #000; cursor: none; }
-  #page { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0;
-          background: transparent; }
-  /* Dimming for OLED, over the page so it dims whatever it shows */
+  /* 1px short of fullscreen: webOS ends the screensaver when fullscreen video plays */
+  #video { position: absolute; top: 0; left: 0; width: 100%; height: calc(100% - 1px);
+           object-fit: cover; opacity: 0; transition: opacity 1s ease; background: #000; }
+  #photo { position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+           object-fit: cover; opacity: 0; transition: opacity 1s ease; }
+  #video.on, #photo.on { opacity: 1; }
+  /* Dimming for OLED, over the media so it dims whatever it shows */
   #dim { position: absolute; top: 0; left: 0; width: 100%; height: 100%;
          background: #000; opacity: 0; pointer-events: none; }
   #clock { position: absolute; right: 80px; bottom: 64px; text-align: right; color: #fff;
            font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; opacity: 0.55;
-           text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9); display: none; }
-  /* Moved every minute: the clock is the only thing on screen a page cannot repaint */
+           text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9); display: none;
+           transition: transform 1s linear; }
   #clock .time { font-size: 96px; font-weight: 200; letter-spacing: -2px; line-height: 1; }
   #clock .date { font-size: 34px; font-weight: 300; margin-top: 10px; letter-spacing: 1px; }
-  /* Only shown when there is no usable URL, or when the page could not be shown */
+  /* Only shown when there is no usable URL, or when no playable media was found */
   #notice { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: none;
             padding: 160px 200px; box-sizing: border-box; color: #fff;
             font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -37,71 +41,65 @@
   #notice h1 { font-size: 54px; font-weight: 300; margin: 0 0 32px; letter-spacing: -1px; }
   #notice p { font-size: 34px; font-weight: 300; line-height: 1.5; margin: 0 0 22px;
               color: #cfd8e3; word-break: break-all; }
-  #notice .url { color: #6fc3ff; }
-  #debug { position: absolute; left: 40px; top: 30px; display: none; color: #9fb0c0;
-           font: 22px monospace; white-space: pre; text-shadow: 0 1px 2px #000; }
 </style>
 </head>
 <body>
-<iframe id="page" allow="autoplay; fullscreen" referrerpolicy="no-referrer"></iframe>
+<video id="video" muted autoplay playsinline></video>
+<img id="photo" alt="">
 <div id="dim"></div>
 <div id="clock"><div class="time"></div><div class="date"></div></div>
 <div id="notice"><h1>Local Screensaver</h1><p id="notice-text"></p></div>
-<div id="debug"></div>
 <script src="url-config.js"></script>
 <script>
 (function () {
   'use strict';
 
-  var page = document.getElementById('page');
+  var video = document.getElementById('video');
+  var photo = document.getElementById('photo');
   var dim = document.getElementById('dim');
   var clock = document.getElementById('clock');
   var clockTime = clock.getElementsByClassName('time')[0];
   var clockDate = clock.getElementsByClassName('date')[0];
   var notice = document.getElementById('notice');
   var noticeText = document.getElementById('notice-text');
-  var debug = document.getElementById('debug');
 
   var settings = null;
-  var refreshTimer = null;
+  var playlist = [];
+  var cursor = -1;
+  var consecutiveErrors = 0;
+  var photoTimer = null;
+  var clockTimer = null;
   var closable = true;
+  var driftPhase = 0;
 
   function showNotice(text) {
+    clearTimers();
+    video.className = '';
+    photo.className = '';
     notice.style.display = 'block';
     noticeText.textContent = text;
-    page.style.display = 'none';
   }
 
-  // A reload needs a fresh URL: the page may answer from its own cache otherwise, and a
-  // dashboard that keeps its state in a URL parameter would never show anything new.
-  function bust(url) {
-    return url + (url.indexOf('?') < 0 ? '?' : '&') + '_urlscreensaver=' + Date.now();
+  function clearTimers() {
+    if (photoTimer) {
+      clearTimeout(photoTimer);
+      photoTimer = null;
+    }
+    if (clockTimer) {
+      clearInterval(clockTimer);
+      clockTimer = null;
+    }
   }
 
-  function load() {
-    if (settings.mode === 'redirect') {
-      // The page itself becomes the screensaver: works for a page that refuses to be
-      // framed, at the cost of this page's own timers and of the key handler below.
-      window.location.replace(settings.url);
-      return;
+  function shuffleArray(arr) {
+    var out = arr.slice();
+    for (var i = out.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = out[i];
+      out[i] = out[j];
+      out[j] = tmp;
     }
-    if (!page.getAttribute('src')) {
-      page.setAttribute('src', settings.url);
-    } else {
-      page.setAttribute('src', bust(settings.url));
-    }
-    page.style.display = 'block';
-  }
-
-  function startRefreshTimer() {
-    if (refreshTimer) {
-      clearInterval(refreshTimer);
-      refreshTimer = null;
-    }
-    if (!settings.refreshMinutes) {
-      return;
-    }
-    refreshTimer = setInterval(load, settings.refreshMinutes * 60 * 1000);
+    return out;
   }
 
   function pad(n) {
@@ -115,37 +113,110 @@
     var now = new Date();
     clockTime.textContent = pad(now.getHours()) + ':' + pad(now.getMinutes());
     clockDate.textContent = DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS[now.getMonth()];
+    // Subtle burn-in drift every minute
+    if (now.getSeconds() === 0) {
+      driftPhase = (driftPhase + 1) % 4;
+      var dx = (driftPhase === 1 || driftPhase === 2) ? -12 : 0;
+      var dy = (driftPhase >= 2) ? -10 : 0;
+      clock.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+    }
   }
 
   function startClock() {
     clock.style.display = 'block';
     tickClock();
-    setInterval(tickClock, 1000);
+    clockTimer = setInterval(tickClock, 1000);
   }
 
-  function apply(s) {
-    settings = s;
-    document.body.style.background = s.background;
-    dim.style.opacity = String(s.dim / 100);
-    if (s.clock) {
-      startClock();
+  function playNext() {
+    if (photoTimer) {
+      clearTimeout(photoTimer);
+      photoTimer = null;
     }
-    var problem = UrlConfig.validate(s);
-    if (problem) {
-      showNotice(problem);
-      // Still useful while setting the TV up, and it is the only way to see the value
-      // that is actually stored without a shell.
-      noticeText.textContent = problem;
+    if (!playlist.length) {
+      showNotice('No playable videos or photos found at ' + settings.url);
       return;
     }
-    startRefreshTimer();
-    load();
+    if (consecutiveErrors >= playlist.length) {
+      showNotice('Could not play any media files from ' + settings.url);
+      return;
+    }
+    cursor = (cursor + 1) % playlist.length;
+    if (cursor === 0 && settings.order === 'shuffle' && playlist.length > 1) {
+      playlist = shuffleArray(playlist);
+    }
+    var item = playlist[cursor];
+    if (item.type === 'video') {
+      photo.className = '';
+      video.loop = playlist.length === 1;
+      video.src = item.url;
+      try {
+        var p = video.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(function () {});
+        }
+      } catch (e) {}
+    } else {
+      video.className = '';
+      try {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      } catch (e) {}
+      photo.src = item.url;
+    }
   }
 
-  function readSettings(callback) {
+  video.addEventListener('playing', function () {
+    consecutiveErrors = 0;
+    video.className = 'on';
+  });
+
+  video.addEventListener('ended', function () {
+    if (playlist.length > 1) {
+      playNext();
+    }
+  });
+
+  video.addEventListener('error', function () {
+    if (!video.getAttribute('src')) {
+      return;
+    }
+    consecutiveErrors += 1;
+    playNext();
+  });
+
+  photo.addEventListener('load', function () {
+    if (!photo.getAttribute('src')) {
+      return;
+    }
+    consecutiveErrors = 0;
+    photo.className = 'on';
+    photoTimer = setTimeout(playNext, settings.photoSeconds * 1000);
+  });
+
+  photo.addEventListener('error', function () {
+    if (!photo.getAttribute('src')) {
+      return;
+    }
+    consecutiveErrors += 1;
+    playNext();
+  });
+
+  function startPlaylist(items) {
+    if (!items || !items.length) {
+      showNotice('No playable videos or photos found at ' + settings.url);
+      return;
+    }
+    playlist = settings.order === 'shuffle' && items.length > 1 ? shuffleArray(items) : items.slice();
+    cursor = -1;
+    consecutiveErrors = 0;
+    playNext();
+  }
+
+  function readJson(url, callback) {
     var xhr = new XMLHttpRequest();
-    // The query string defeats the app directory's cache after the file is rewritten
-    xhr.open('GET', 'settings.json?t=' + Date.now(), true);
+    xhr.open('GET', url, true);
     xhr.timeout = 5000;
     xhr.onreadystatechange = function () {
       if (xhr.readyState !== 4) {
@@ -167,9 +238,85 @@
     xhr.send();
   }
 
-  // Any key or tap ends the screensaver, as the stock one does. tvpowerd ends it too;
-  // this covers the case where it does not, and it is what makes the TV usable again
-  // when something went wrong above.
+  function fetchUrl(method, url, headers, callback) {
+    var xhr = new XMLHttpRequest();
+    xhr.open(method, url, true);
+    xhr.timeout = 10000;
+    if (headers) {
+      for (var k in headers) {
+        if (Object.prototype.hasOwnProperty.call(headers, k)) {
+          xhr.setRequestHeader(k, headers[k]);
+        }
+      }
+    }
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) {
+        return;
+      }
+      callback(xhr.status, xhr.responseText || '', xhr.getResponseHeader('Content-Type') || '');
+    };
+    xhr.ontimeout = function () {
+      callback(0, '', '');
+    };
+    xhr.onerror = function () {
+      callback(0, '', '');
+    };
+    try {
+      xhr.send();
+    } catch (e) {
+      callback(0, '', '');
+    }
+  }
+
+  function loadSource(url) {
+    var directType = UrlConfig.mediaType(url);
+    if (directType) {
+      startPlaylist([{ url: url, type: directType }]);
+      return;
+    }
+    fetchUrl('GET', url, null, function (status, body, ct) {
+      var items = (status >= 200 && status < 300) ? UrlConfig.parseMediaList(body, url, ct) : [];
+      if (items.length > 0) {
+        startPlaylist(items);
+        return;
+      }
+      // Try WebDAV PROPFIND if GET returned 405 or no links
+      fetchUrl('PROPFIND', url, { Depth: '1' }, function (davStatus, davBody, davCt) {
+        var davItems = (davStatus >= 200 && davStatus < 300)
+          ? UrlConfig.parseMediaList(davBody, url, davCt || 'application/xml')
+          : [];
+        if (davItems.length > 0) {
+          startPlaylist(davItems);
+          return;
+        }
+        // Fallback to playlist.json cached by the settings app if CORS blocked XHR
+        readJson('playlist.json?t=' + Date.now(), function (cached) {
+          if (cached && cached.source === url && Array.isArray(cached.items) && cached.items.length > 0) {
+            startPlaylist(cached.items);
+            return;
+          }
+          showNotice('No playable videos or photos found at ' + url);
+        });
+      });
+    });
+  }
+
+  function apply(s) {
+    settings = s;
+    document.body.style.background = s.background;
+    dim.style.opacity = String(s.dim / 100);
+    if (s.clock) {
+      startClock();
+    }
+    var problem = UrlConfig.validate(s);
+    if (problem) {
+      showNotice(problem);
+      return;
+    }
+    loadSource(s.url);
+  }
+
+  // Any key or tap ends the screensaver, as the stock one does.
   function closeOnce() {
     if (!closable) {
       return;
@@ -190,15 +337,9 @@
   document.addEventListener('keyup', onInput, true);
   document.addEventListener('mousedown', onInput, true);
   document.addEventListener('click', onInput, true);
-  // The system ending the screensaver: stop the timers, nothing else to do
-  window.addEventListener('pagehide', function () {
-    if (refreshTimer) {
-      clearInterval(refreshTimer);
-      refreshTimer = null;
-    }
-  });
+  window.addEventListener('pagehide', clearTimers);
 
-  readSettings(function (raw) {
+  readJson('settings.json?t=' + Date.now(), function (raw) {
     apply(UrlConfig.normalize(raw));
   });
 }());

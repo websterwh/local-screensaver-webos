@@ -1,7 +1,7 @@
 {
   "url": "",
-  "mode": "iframe",
-  "refreshMinutes": 0,
+  "order": "shuffle",
+  "photoSeconds": 15,
   "dim": 0,
   "clock": false,
   "background": "#000000"
